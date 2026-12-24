@@ -82,7 +82,7 @@ def create_app(settings: Settings | None = None, provider: AIProvider | None = N
             {"name": "reports", "description": "Report creation, retrieval, images, and support."},
             {"name": "officer", "description": "Officer queue and report-management operations."},
         ],
-        contact={"name": "CivicLens", "url": "https://guravaryan143-byte.github.io/CivicLens/"},
+        contact={"name": "CivicLens", "url": "https://quantumaryan-ops.github.io/CivicLens/"},
     )
     app.swagger_ui_parameters = {
         "persistAuthorization": True,

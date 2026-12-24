@@ -25,4 +25,4 @@ services:
       - key: UPLOAD_DIR
         value: /var/data/uploads
       - key: CORS_ORIGINS
-        value: https://guravaryan143-byte.github.io
+        value: https://quantumaryan-ops.github.io

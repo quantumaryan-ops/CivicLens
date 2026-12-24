@@ -101,12 +101,12 @@ def test_cors_only_allows_configured_origins(client):
 
 def test_pages_origin_can_preflight_login(client):
     response = client.options("/api/auth/login", headers={
-        "Origin": "https://guravaryan143-byte.github.io",
+        "Origin": "https://quantumaryan-ops.github.io",
         "Access-Control-Request-Method": "POST",
         "Access-Control-Request-Headers": "content-type",
     })
     assert response.status_code == 200
-    assert response.headers["access-control-allow-origin"] == "https://guravaryan143-byte.github.io"
+    assert response.headers["access-control-allow-origin"] == "https://quantumaryan-ops.github.io"
     assert "POST" in response.headers["access-control-allow-methods"]
 
 
