@@ -6,16 +6,29 @@ import { useI18n } from '../i18n/index.jsx'
 import { useAuth } from '../lib/auth.jsx'
 import { ReportMap, SeverityLegend } from '../components/Map.jsx'
 import { DemoTag } from '../components/Badges.jsx'
+import { Empty, ErrorState, Spinner } from '../components/ui.jsx'
 
 export default function Home() {
   const { t } = useI18n()
   const { isOfficer } = useAuth()
-  const [reports, setReports] = useState([])
-  const [stats, setStats] = useState(null)
+  const [reports, setReports] = useState({ items: [], loading: true, error: null })
+  const [stats, setStats] = useState({ data: null, loading: true, error: null })
+  const [reloadKey, setReloadKey] = useState(0)
+
   useEffect(() => {
-    api.publicReports({ limit: 200 }).then((r) => setReports(r.items)).catch(() => {})
-    api.publicStats().then(setStats).catch(() => {})
-  }, [])
+    let active = true
+    setReports((current) => ({ ...current, loading: true, error: null }))
+    setStats((current) => ({ ...current, loading: true, error: null }))
+    api.publicReports({ limit: 200 })
+      .then((r) => { if (active) setReports({ items: r.items, loading: false, error: null }) })
+      .catch((error) => { if (active) setReports((current) => ({ ...current, loading: false, error })) })
+    api.publicStats()
+      .then((data) => { if (active) setStats({ data, loading: false, error: null }) })
+      .catch((error) => { if (active) setStats((current) => ({ ...current, loading: false, error })) })
+    return () => { active = false }
+  }, [reloadKey])
+
+  const retry = () => setReloadKey((key) => key + 1)
 
   return (
     <>
@@ -29,19 +42,24 @@ export default function Home() {
             </Link>
             <Link to="/map" className="rounded border border-line bg-surface px-6 py-3 font-semibold hover:border-enamel hover:text-enamel">{t('home.cta.map')}</Link>
           </div>
-          {stats && (
+          {stats.loading && !stats.data && <p className="mt-6 text-sm text-ink-soft" role="status">{t('common.loading')}</p>}
+          {stats.error && <div className="mt-6"><ErrorState error={stats.error} t={t} onRetry={retry} /></div>}
+          {stats.data && (
             <p className="mt-6 text-sm text-ink-soft">
-              {t('home.stats', { open: stats.open, resolved: stats.resolved_last_30_days })}
-              {stats.demo_records > 0 && <span className="ml-2 align-middle"><DemoTag /></span>}
+              {t('home.stats', { open: stats.data.open, resolved: stats.data.resolved_last_30_days })}
+              {stats.data.demo_records > 0 && <span className="ml-2 align-middle"><DemoTag /></span>}
             </p>
           )}
-          {stats?.all_demo && <p className="mt-1 max-w-md text-xs text-ink-soft">{t('home.demo_note')}</p>}
+          {stats.data?.all_demo && <p className="mt-1 max-w-md text-xs text-ink-soft">{t('home.demo_note')}</p>}
         </div>
         <div className="space-y-2">
           <div className="h-[22rem] overflow-hidden rounded border border-line sm:h-[28rem]" role="region" aria-label={t('home.map_label')}>
-            <ReportMap reports={reports} />
+            <ReportMap reports={reports.items} />
           </div>
           <SeverityLegend />
+          {reports.loading && reports.items.length === 0 && <Spinner label={t('common.loading')} />}
+          {reports.error && <ErrorState error={reports.error} t={t} onRetry={retry} />}
+          {!reports.loading && !reports.error && reports.items.length === 0 && <Empty title={t('map.empty')} />}
         </div>
       </section>
 

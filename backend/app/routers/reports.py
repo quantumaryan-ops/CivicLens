@@ -108,7 +108,7 @@ def report_image(public_id: str, request: Request, viewer: User | None = Depends
     path = uploads.resolve_path(request.app.state.settings.upload_dir, report.image_path)
     if path is None:
         raise not_found("Image")
-    return _image_response(path, private=False)
+    return _image_response(path, private=report.status == Status.REJECTED.value)
 
 
 @router.post("/{public_id}/support")

@@ -86,6 +86,23 @@ describe('Home', () => {
     expect(screen.getByText('Rule-based priority')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Report an issue' })).toHaveAttribute('href', '/report')
   })
+
+  it('surfaces public API failures and retries the failed requests', async () => {
+    h.api.publicReports
+      .mockRejectedValueOnce(new ApiError(0, 'network_error', 'Reports unavailable'))
+      .mockResolvedValueOnce(clone(publicReports))
+    h.api.publicStats
+      .mockRejectedValueOnce(new ApiError(0, 'network_error', 'Statistics unavailable'))
+      .mockResolvedValueOnce(clone(publicStats))
+    renderAt('/', <Route path="/" element={<Home />} />)
+
+    expect(await screen.findByText('Reports unavailable')).toBeInTheDocument()
+    expect(await screen.findByText('Statistics unavailable')).toBeInTheDocument()
+    await userEvent.click(screen.getAllByRole('button', { name: 'Try again' })[0])
+
+    await screen.findByText(/open reports ·/)
+    expect(screen.getByTestId('map').children.length).toBe(publicReports.items.length)
+  })
 })
 
 describe('Layout', () => {

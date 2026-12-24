@@ -86,6 +86,8 @@ def test_deactivated_user_loses_access_immediately(app, client):
 def test_security_headers_and_error_envelope(client):
     r = client.get("/api/health")
     assert r.headers["x-content-type-options"] == "nosniff" and r.headers["x-frame-options"] == "DENY"
+    assert r.headers["content-security-policy"] == "default-src 'none'; frame-ancestors 'none'"
+    assert "content-security-policy" not in client.get("/redoc").headers
     nf = client.get("/api/reports/CL-2026-99999")
     assert nf.status_code == 404 and nf.json()["error"]["code"] == "not_found"
     bad = client.post("/api/auth/login", json={})

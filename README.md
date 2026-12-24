@@ -85,7 +85,7 @@ See [System Architecture](docs/ARCHITECTURE.md), [API Contract](docs/API.md), [D
 ## Requirements
 
 - Python 3.11 or newer; Python 3.12 recommended
-- Node.js 20 or newer
+- Node.js 24 or newer
 - npm
 - Git
 
@@ -228,9 +228,10 @@ A production deployment should use HTTPS, a persistent database, a stable secret
 - Application health: `/health`
 - Database readiness: `/health/db`
 
-The GitHub Pages workflow requires the repository Actions variable `VITE_API_BASE_URL`.
-Set it to the hosted backend URL including `/api`, for example
-`https://<backend-host>/api`. It must not contain a localhost URL or backend secret.
+The GitHub Pages workflow builds only the frontend and uses the production API URL in
+`frontend/.env.production`. To override it, set the repository Actions variable
+`VITE_API_BASE_URL` to the hosted backend URL including `/api`. Never put a backend secret
+in a `VITE_*` variable.
 
 ## Security
 

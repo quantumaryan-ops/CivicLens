@@ -127,7 +127,9 @@ def create_app(settings: Settings | None = None, provider: AIProvider | None = N
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "no-referrer")
-        if not request.url.path.startswith("/docs") and not request.url.path.startswith("/openapi"):
+        if (not request.url.path.startswith("/docs")
+                and not request.url.path.startswith("/redoc")
+                and not request.url.path.startswith("/openapi")):
             response.headers.setdefault("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
         return response
 

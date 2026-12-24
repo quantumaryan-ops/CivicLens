@@ -64,6 +64,7 @@ def test_stored_image_has_no_exif_and_is_public(client):
     rep = client.post("/api/reports", json={"draft_id": d["id"]}, headers=h).json()["report"]
     img = client.get(f"/api/reports/{rep['public_id']}/image")
     assert img.status_code == 200 and img.headers["x-content-type-options"] == "nosniff"
+    assert img.headers["cache-control"] == "public, max-age=3600"
     assert len(Image.open(io.BytesIO(img.content)).getexif()) == 0
     assert client.get("/api/reports/CL-2026-00099/image").status_code == 404
 
@@ -235,4 +236,8 @@ def test_rejected_reports_are_hidden_from_the_public(app, client):
     assert client.get(f"/api/reports/{pid}").status_code == 404
     assert client.get(f"/api/reports/{pid}/image").status_code == 404
     assert client.get(f"/api/reports/{pid}", headers=a).status_code == 200  # the reporter can still see why
+    own_image = client.get(f"/api/reports/{pid}/image", headers=a)
+    officer_image = client.get(f"/api/reports/{pid}/image", headers=off)
+    assert own_image.status_code == officer_image.status_code == 200
+    assert own_image.headers["cache-control"] == officer_image.headers["cache-control"] == "private, max-age=600"
     assert client.get("/api/reports/public").json()["total"] == 0
