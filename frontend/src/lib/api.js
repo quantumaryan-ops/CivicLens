@@ -3,6 +3,7 @@ const configuredBase = import.meta.env.VITE_API_BASE_URL
 export const resolveApiBase = (base, isProduction) => (base || (isProduction ? '' : '/api')).replace(/\/+$/, '')
 const BASE = resolveApiBase(configuredBase, import.meta.env.PROD)
 const TOKEN_KEY = 'civiclens.token'
+const REQUEST_TIMEOUT_MS = 60_000
 
 // sessionStorage: the token disappears when the tab closes (a deliberate trade-off against persistent storage).
 let token = null
@@ -22,6 +23,32 @@ export class ApiError extends Error {
     this.status = status
     this.code = code
     this.details = details
+  }
+}
+
+async function fetchWithTimeout(url, options = {}, consume = async (response) => response) {
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+  const { signal } = options
+  const abort = () => controller.abort()
+  if (signal?.aborted) controller.abort()
+  else signal?.addEventListener('abort', abort, { once: true })
+
+  try {
+    const response = await fetch(url, { ...options, signal: controller.signal })
+    return await consume(response)
+  } catch (err) {
+    if (signal?.aborted) throw err
+    if (controller.signal.aborted) {
+      throw new ApiError(0, 'request_timeout', 'The CivicLens server took too long to respond. Please try again.')
+    }
+    if (err instanceof TypeError) {
+      throw new ApiError(0, 'network_error', 'Cannot reach the CivicLens server. Is the backend running?')
+    }
+    throw err
+  } finally {
+    clearTimeout(timeoutId)
+    signal?.removeEventListener('abort', abort)
   }
 }
 
@@ -45,16 +72,19 @@ async function request(path, { method = 'GET', json, form, query, signal } = {})
   let body
   if (json !== undefined) { headers['Content-Type'] = 'application/json'; body = JSON.stringify(json) }
   if (form) body = form
-  let res
-  try {
-    res = await fetch(`${BASE}${path}${qs(query)}`, { method, headers, body, signal })
-  } catch (err) {
-    if (err.name === 'AbortError') throw err
-    throw new ApiError(0, 'network_error', 'Cannot reach the CivicLens server. Is the backend running?')
-  }
+  const { res, data } = await fetchWithTimeout(
+    `${BASE}${path}${qs(query)}`,
+    { method, headers, body, signal },
+    async (response) => {
+      if (response.status === 204) return { res: response, data: null }
+      let payload = null
+      try { payload = await response.json() } catch (error) {
+        if (error.name === 'AbortError') throw error
+      }
+      return { res: response, data: payload }
+    },
+  )
   if (res.status === 204) return null
-  let data = null
-  try { data = await res.json() } catch { /* non-JSON body */ }
   if (!res.ok) {
     const e = data?.error || {}
     if (res.status === 401 && token) onUnauthorized()
@@ -96,7 +126,11 @@ export async function fetchImageBlobUrl(publicId) {
       'The CivicLens API URL is not configured for this deployment.',
     )
   }
-  const res = await fetch(`${BASE}/reports/${publicId}/image`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+  const { res, blob } = await fetchWithTimeout(
+    `${BASE}/reports/${publicId}/image`,
+    { headers: token ? { Authorization: `Bearer ${token}` } : {} },
+    async (response) => ({ res: response, blob: response.ok ? await response.blob() : null }),
+  )
   if (!res.ok) throw new ApiError(res.status, 'no_image', 'No photo')
-  return URL.createObjectURL(await res.blob())
+  return URL.createObjectURL(blob)
 }

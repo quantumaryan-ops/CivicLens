@@ -5,7 +5,10 @@ const json = (status, body) => new Response(JSON.stringify(body), { status, head
 
 describe('api client', () => {
   beforeEach(() => { setToken(null); setUnauthorizedHandler(() => {}) })
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
 
   it('requires an explicit API origin in production and keeps the local development proxy', () => {
     expect(resolveApiBase('', true)).toBe('')
@@ -62,6 +65,36 @@ describe('api client', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('fetch failed')))
     const err = await api.meta().catch((e) => e)
     expect(err).toMatchObject({ status: 0, code: 'network_error' })
+  })
+
+  it('times out stalled requests with a retryable API error', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('fetch', vi.fn((_url, { signal }) => new Promise((_, reject) => {
+      signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true })
+    })))
+    const pending = api.meta()
+    const assertion = expect(pending).rejects.toMatchObject({ status: 0, code: 'request_timeout' })
+
+    await vi.advanceTimersByTimeAsync(60_000)
+    await assertion
+  })
+
+  it('keeps the timeout active while reading a stalled response body', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('fetch', vi.fn((_url, { signal }) => Promise.resolve({
+      status: 200,
+      ok: true,
+      json: () => signal.aborted
+        ? Promise.reject(new DOMException('Aborted', 'AbortError'))
+        : new Promise((_, reject) => {
+          signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true })
+        }),
+    })))
+    const pending = api.meta()
+    const assertion = expect(pending).rejects.toMatchObject({ status: 0, code: 'request_timeout' })
+
+    await vi.advanceTimersByTimeAsync(60_000)
+    await assertion
   })
 
   it('signs the user out on 401 only when a token was sent', async () => {
